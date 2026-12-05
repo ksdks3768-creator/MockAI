@@ -1,129 +1,78 @@
-import { GoogleGenAI, Type } from "@google/genai";
-import { JobDetails, InterviewQuestion, AnswerFeedback, InterviewType, InterviewDifficulty, SupportedLanguage } from '../types';
+import {
+  JobDetails,
+  InterviewQuestion,
+  AnswerFeedback,
+  InterviewType,
+  InterviewDifficulty,
+  SupportedLanguage,
+} from '../types';
+import { auth } from './firebase';
 
-// Initializing the AI client with the provided environment variable.
-// This allows you to simply swap the API_KEY in your environment and the app will function.
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+async function postInterviewApi<TResponse>(
+  endpoint: string,
+  payload: Record<string, unknown>
+): Promise<TResponse> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Please sign in with Google to continue.');
+  }
 
-// Using gemini-3-flash-preview for high-speed performance competing with Groq
-const SPEED_MODEL = 'gemini-3-flash-preview';
-
-export const parseJobDescription = async (jd: string): Promise<JobDetails> => {
-  const prompt = `Parse the following job description. Extract the specific job title, key skills, and responsibilities. Return the result as a JSON object with three keys: "jobTitle", "skills", and "responsibilities".
-
-Job Description:
----
-${jd}
----
-`;
-
-  const response = await ai.models.generateContent({
-    model: SPEED_MODEL,
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          jobTitle: { type: Type.STRING },
-          skills: { type: Type.ARRAY, items: { type: Type.STRING } },
-          responsibilities: { type: Type.ARRAY, items: { type: Type.STRING } },
-        },
-        required: ["jobTitle", "skills", "responsibilities"],
-      },
+  const idToken = await currentUser.getIdToken();
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
     },
+    body: JSON.stringify(payload),
   });
 
-  // Using .text property instead of deprecated .text() method
-  const text = response.text;
-  if (!text) throw new Error("API returned an empty response.");
-  return JSON.parse(text.trim());
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : `Request failed with status ${response.status}.`;
+    throw new Error(message);
+  }
+
+  return data as TResponse;
+}
+
+export const parseJobDescription = async (jd: string): Promise<JobDetails> => {
+  return postInterviewApi<JobDetails>('/api/interview/parse-jd', { jd });
 };
 
 export const generateQuestions = async (
-  jobDetails: JobDetails, 
-  interviewType: InterviewType, 
+  jobDetails: JobDetails,
+  interviewType: InterviewType,
   difficulty: InterviewDifficulty,
   language: SupportedLanguage,
   customQuestionTexts: string[] = []
 ): Promise<InterviewQuestion[]> => {
-  const prompt = `You are an expert interviewer. Generate 5 unique questions in ${language} for a ${difficulty} level ${interviewType}.
-  
-  Job Details:
-  - Title: ${jobDetails.jobTitle}
-  - Skills: ${jobDetails.skills.join(", ")}
-  
-  Instructions:
-  - Output questions, personas, and keywords in ${language}.
-  - Personas should be diverse (e.g., Senior Engineer, HR Manager, VP of Product).
-  ${customQuestionTexts.length > 0 ? `- Incorporate these custom themes: ${customQuestionTexts.join(', ')}` : ''}
-  `;
-
-  const response = await ai.models.generateContent({
-    model: SPEED_MODEL,
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          questions: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                question: { type: Type.STRING },
-                persona: { type: Type.STRING },
-                keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
-              },
-              required: ["question", "persona", "keywords"],
-            },
-          },
-        },
-        required: ["questions"],
-      },
-    },
-  });
-  
-  const text = response.text;
-  if (!text) throw new Error("API returned an empty response.");
-  const parsed = JSON.parse(text.trim());
-  return parsed.questions;
+  const data = await postInterviewApi<{ questions: InterviewQuestion[] }>(
+    '/api/interview/generate-questions',
+    {
+      jobDetails,
+      interviewType,
+      difficulty,
+      language,
+      customQuestionTexts,
+    }
+  );
+  return data.questions;
 };
 
-export const analyzeAnswer = async (question: string, answer: string, keywords: string[], language: SupportedLanguage): Promise<AnswerFeedback> => {
-  const prompt = `Analyze the candidate's answer to the interview question.
-  
-  Question: "${question}"
-  Candidate Answer: "${answer}"
-  Language: ${language}
-  
-  Evaluate strengths, weaknesses, provide an ideal response, and a numeric score (0-10).
-  Ensure all text feedback is in ${language}.`;
-
-  const response = await ai.models.generateContent({
-    model: SPEED_MODEL,
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          strengths: { type: Type.ARRAY, items: { type: Type.STRING } },
-          weaknesses: { type: Type.ARRAY, items: { type: Type.STRING } },
-          idealAnswer: { type: Type.STRING },
-          spokenFeedback: { type: Type.STRING },
-          matchedKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
-          missedKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
-          score: { type: Type.NUMBER },
-          rating: { type: Type.STRING, enum: ['Beginner', 'Intermediate', 'Advanced'] },
-        },
-        required: ["strengths", "weaknesses", "idealAnswer", "spokenFeedback", "matchedKeywords", "missedKeywords", "score", "rating"],
-      },
-    },
+export const analyzeAnswer = async (
+  question: string,
+  answer: string,
+  keywords: string[],
+  language: SupportedLanguage
+): Promise<AnswerFeedback> => {
+  return postInterviewApi<AnswerFeedback>('/api/interview/analyze-answer', {
+    question,
+    answer,
+    keywords,
+    language,
   });
-
-  const text = response.text;
-  if (!text) throw new Error("API returned an empty response.");
-  return JSON.parse(text.trim());
 };

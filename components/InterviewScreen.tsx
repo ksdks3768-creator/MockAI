@@ -28,6 +28,7 @@ const InterviewScreen: React.FC<InterviewScreenProps> = ({ questions, language, 
   const [textAnswer, setTextAnswer] = useState('');
   const [feedback, setFeedback] = useState<AnswerFeedback | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [localResults, setLocalResults] = useState<InterviewResult[]>([]);
   const [speechState, setSpeechState] = useState<'idle' | 'playing' | 'paused' | 'ended'>('idle');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -78,6 +79,7 @@ const InterviewScreen: React.FC<InterviewScreenProps> = ({ questions, language, 
   const handleSubmitAnswer = async () => {
       if (isListening) recognition?.stop();
       setIsAnalyzing(true);
+      setAnalysisError(null);
       setAppState(AppState.ANALYZING);
       
       try {
@@ -91,6 +93,7 @@ const InterviewScreen: React.FC<InterviewScreenProps> = ({ questions, language, 
         setAppState(AppState.FEEDBACK);
       } catch(error) {
         console.error(error);
+        setAnalysisError(error instanceof Error ? error.message : 'Unable to analyze your answer. Please try again.');
         setAppState(AppState.INTERVIEW);
       } finally {
         setIsAnalyzing(false);
@@ -142,6 +145,7 @@ const InterviewScreen: React.FC<InterviewScreenProps> = ({ questions, language, 
     window.speechSynthesis.cancel();
     setSpeechState('idle');
     setFeedback(null);
+    setAnalysisError(null);
     setTranscript('');
     setFinalTranscript('');
     setTextAnswer('');
@@ -188,6 +192,14 @@ const InterviewScreen: React.FC<InterviewScreenProps> = ({ questions, language, 
             <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-brand-text-dark leading-tight">
               {currentQuestion.question}
             </h1>
+            {analysisError && (
+              <div
+                role="alert"
+                className="p-4 bg-red-50 border border-red-200 text-red-700 rounded-2xl text-sm font-medium"
+              >
+                {analysisError}
+              </div>
+            )}
             <div className="relative group">
               <textarea
                 ref={textareaRef}

@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private authenticated user profile linked to Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID matching the document ID.",
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "User display name from Google profile.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "picture": {
+          "type": "string",
+          "description": "Profile avatar URL from Google account.",
+          "maxLength": 2048
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the user profile was last updated."
+        }
+      },
+      "required": ["uid", "name", "email", "picture", "createdAt", "updatedAt"]
+    },
+    "InterviewSession": {
+      "title": "Interview Session",
+      "description": "A completed mock interview session owned by a specific authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique session identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp string recording when the interview took place.",
+          "minLength": 10,
+          "maxLength": 64
+        },
+        "jobTitle": {
+          "type": "string",
+          "description": "Parsed job title for the interview session.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "interviewType": {
+          "type": "string",
+          "description": "Interview format.",
+          "enum": ["Human Resources", "Technical", "Panel Interview"]
+        },
+        "difficulty": {
+          "type": "string",
+          "description": "Interview difficulty level.",
+          "enum": ["Easy", "Medium", "Hard", "Expert"]
+        },
+        "language": {
+          "type": "string",
+          "description": "Interview language.",
+          "enum": ["English", "Hindi", "Spanish", "French", "German", "Chinese", "Japanese"]
+        },
+        "results": {
+          "type": "array",
+          "description": "Bounded list (max 30) of question, user answer, and AI feedback records."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the session was saved."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "date",
+        "jobTitle",
+        "interviewType",
+        "difficulty",
+        "language",
+        "results",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private Google-authenticated user profile documents containing PII, accessible only to the owning user."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/InterviewSession" },
+      "description": "Immutable completed mock interview sessions belonging to a specific user."
+    }
+  }
+}
