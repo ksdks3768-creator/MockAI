@@ -12,7 +12,7 @@ import {
   User,
 } from './types';
 import * as geminiService from './services/geminiService';
-import { auth, signOutFromGoogle } from './services/firebase';
+import { auth, isFirebaseConfigured, signOutFromGoogle } from './services/firebase';
 import { dbService } from './services/dbService';
 import SetupScreen from './components/SetupScreen';
 import InterviewScreen from './components/InterviewScreen';
@@ -43,6 +43,11 @@ const App: React.FC = () => {
   const sessionSavedRef = useRef<boolean>(false);
 
   useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setAuthReady(true);
+      return;
+    }
+
     let active = true;
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {

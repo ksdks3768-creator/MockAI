@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { FirebaseError } from 'firebase/app';
-import { signInWithGoogle } from '../services/firebase';
+import { isFirebaseConfigured, signInWithGoogle } from '../services/firebase';
 import { LogoIcon, LoadingSpinner } from './icons';
 
 interface AuthScreenProps {
@@ -19,8 +19,10 @@ function getFriendlyAuthError(err: unknown): string {
         return 'Pop-up was blocked by your browser. Please allow pop-ups for this site and try again.';
       case 'auth/network-request-failed':
         return 'Network error while connecting to Google. Please check your internet connection and try again.';
-      case 'auth/unauthorized-domain':
-        return 'This domain is not authorized for Google Sign-In. Please open the app from its hosted URL.';
+      case 'auth/unauthorized-domain': {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        return `Domain "${host}" is not authorized in Firebase Authentication. Open Firebase Console → Authentication → Settings → Authorized domains and add "${host}".`;
+      }
       case 'auth/account-exists-with-different-credential':
         return 'An account already exists with this email using a different sign-in method.';
       default:
@@ -38,7 +40,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ isCheckingAuth = false, externa
   const [authError, setAuthError] = useState<string | null>(null);
 
   const handleGoogleSignIn = async () => {
-    if (isLoggingIn || isCheckingAuth) return;
+    if (isLoggingIn || isCheckingAuth || !isFirebaseConfigured) return;
     setIsLoggingIn(true);
     setAuthError(null);
     try {
@@ -50,7 +52,12 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ isCheckingAuth = false, externa
     }
   };
 
-  const displayError = authError || externalError;
+  const displayError =
+    authError ||
+    externalError ||
+    (!isFirebaseConfigured
+      ? 'Firebase is not configured yet. Add your VITE_FIREBASE_* variables to .env.local (or Vercel Environment Variables) — see README.md for setup steps.'
+      : null);
   const busy = isLoggingIn || isCheckingAuth;
 
   return (
@@ -86,7 +93,7 @@ const AuthScreen: React.FC<AuthScreenProps> = ({ isCheckingAuth = false, externa
           <button
             type="button"
             onClick={handleGoogleSignIn}
-            disabled={busy}
+            disabled={busy || !isFirebaseConfigured}
             className="w-full flex items-center justify-center gap-3 bg-white border-2 border-gray-200 hover:border-gray-300 hover:bg-gray-50 p-4 rounded-2xl transition-all duration-200 active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed shadow-sm"
           >
             {busy ? (
